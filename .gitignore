@@ -6,3 +6,7 @@ Raissa-mockup-v2.html
 publicado/
 # fotos do Windows (Microsoft): não podem ir a público
 /mockup/
+# anotações internas, só no PC
+/PLANO.md
+/AGENTS.md
+/arte-fonte/PEDIDOS.md

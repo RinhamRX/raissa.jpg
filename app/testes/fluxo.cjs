@@ -129,7 +129,7 @@ const confere = (nome, ok, extra = "") => {
     if(im)await im.decode().catch(()=>ruins.push(DICAS[i][0]+b));if(/undefined|null/.test(document.querySelector("#dicas").innerHTML)||[...document.querySelectorAll("#texto p")].filter(p=>p.textContent).length!=3)ruins.push(DICAS[i][0]+b)}return ruins`);
   confere("todas as dicas abrem completas", dicas.length === 0, dicas);
 
-  // achados da Teca
+  // entradas ruins e casos raros
   await c.roda(`window.gera=async(w,h,tipo,cor)=>{const k=document.createElement("canvas");k.width=w;k.height=h;if(cor){const x=k.getContext("2d");x.fillStyle=cor;x.fillRect(0,0,w,h)}
     return new File([await new Promise(r=>k.toBlob(r,tipo))],"x",{type:tipo})};
     window.meio=async()=>{const i=await createImageBitmap(await Banco.pegaCheia((await Banco.listaFotos())[0].id)),k=document.createElement("canvas");k.width=k.height=1;k.getContext("2d").drawImage(i,i.width/2,i.height/2,1,1,0,0,1,1);return [...k.getContext("2d").getImageData(0,0,1,1).data]};

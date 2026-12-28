@@ -6,7 +6,7 @@ Fonte principal: manual oficial em inglês, https://kodakpixpro.com/resources/ca
 - Depois, em foto já tirada (p. 59): Vivid, Sepia, Black and White, Grainy, Dreamy, Vignetting, Salon. Salva como foto nova.
 - Vídeo (p. 53): Normal, Vivid, Black and White, Sepia.
 - **Só dá pra escolher efeito e balanço de branco nos modos P e Manual** (tabela da p. 55; o efeito também funciona em Vídeo).
-- O manual só dá os nomes, não descreve o efeito. As versões do app são aproximações nossas; pra ficar igual, comparar com fotos dela.
+- O manual só dá os nomes, não descreve o efeito. As versões do app são aproximações nossas; pra ficar igual, comparar com fotos reais da câmera.
 
 ## Modos (p. 25 a 30)
 Auto, Program AE (muda ISO e EV), Manual (abertura, velocidade, ISO), Vídeo, Cena, Panorama (até 4 fotos, 180°), Face Beautifier.
@@ -33,4 +33,4 @@ Auto, Program AE (muda ISO e EV), Manual (abertura, velocidade, ISO), Vídeo, Ce
 - Visual anos 2000 vem de flash direto, cor forte, ruído e canto escuro; não só do sensor (kfconcept.com, phlearn.com).
 
 ## Falta conferir
-Nomes exatos dos menus em português, na câmera dela.
+Nomes exatos dos menus em português, numa câmera de verdade.
