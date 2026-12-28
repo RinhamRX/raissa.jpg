@@ -1,0 +1,76 @@
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const avisa=t=>{const a=$("#aviso");a.textContent=t;a.classList.add("on");clearTimeout(avisa.t);avisa.t=setTimeout(()=>a.classList.remove("on"),2800)};
+const carrega=u=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=u});
+const todos=[SEM,...CAMERA,...NOSSOS],acha=n=>todos.find(f=>f.n==n);
+let img,tex,mini,quando=new Date,filtro=acha("Maresia"),grupo=1,div=40,fmt=0,mold=0;
+// data em 7 segmentos, como as câmeras antigas gravavam
+const S={0:"abcdef",1:"bc",2:"abged",3:"abgcd",4:"fgbc",5:"afgcd",6:"afgedc",7:"abc",8:"abcdefg",9:"abcdfg"},G={a:[2,1,9,1],b:[10,2,10,9],c:[10,11,10,18],d:[2,19,9,19],e:[1,11,1,18],f:[1,2,1,9],g:[2,10,9,10]};
+function carimbo(x,W,H){const z=n=>String(n).padStart(2,0),t=`'${z(quando.getFullYear()%100)} ${z(quando.getMonth()+1)} ${z(quando.getDate())}`,k=Math.min(W,H)*.0026;let p=0;const L=5+15*6+18;
+ x.save();x.translate(W-L*k-W*.04,H-20*k-H*.045);x.scale(k,k);x.lineCap="round";x.beginPath();
+ const seg=(a,b,c,d)=>{x.moveTo(p+a,b);x.lineTo(p+c,d)};for(const c of t){if(c==" "){p+=9;continue}if(c=="'"){seg(1,0,1,5);p+=5;continue}for(const s of S[c])seg(...G[s]);p+=15}x.strokeStyle="#5a1200aa";x.lineWidth=4.6;x.stroke();x.shadowColor="#ff4d00";x.shadowBlur=5*k;x.strokeStyle="#ffb35c";x.lineWidth=2.3;x.stroke();x.restore()}
+const FMT=[["Inteira",0],["1:1",1],["4:5",.8],["Story",9/16]];
+function corte(){const r=FMT[fmt][1],R=tex.w/tex.h,p=$("#pos").value/100;if(!r)return[0,0,1,1];return R>r?[(1-r/R)*p,0,r/R,1]:[0,(1-R/r)*p,1,R/r]}
+const op=()=>({k:$("#k").value/100,luz:+$("#luz").value,con:+$("#con").value,cor:+$("#cor").value,corte:corte()});
+const MOLD=["Sem","Polaroid","Filme"];
+// margens da moldura: esquerda, cima, direita, baixo
+function margem(W,H){const k=Math.min(W,H);return[[0,0,0,0],[.05,.05,.05,.18],[.12,.03,.12,.03]][mold].map(m=>Math.round(m*k))}
+function medida(max){const c=corte(),W=tex.w*c[2],H=tex.h*c[3],m=margem(W,H),z=Math.min(1,max/Math.max(W,H),Math.sqrt(16.5e6/((W+m[0]+m[2])*(H+m[1]+m[3]))));return[Math.round(W*z),Math.round(H*z)]}
+function desenha(cv,W,H,o){const[l,t,r,b]=margem(W,H),A=W+l+r,B=H+t+b;if(o.div>=0)o={...o,div:Math.max(0,Math.min(1,(o.div*A-l)/W))};
+ const g=Motor.pinta(tex,W,H,filtro,o);cv.width=A;cv.height=B;const x=cv.getContext("2d");x.fillStyle=mold==2?"#120c10":"#fdfbf6";x.fillRect(0,0,A,B);x.drawImage(g,l,t);
+ if($("#temData").checked){x.save();x.translate(l,t);carimbo(x,W,H);x.restore()}
+ if(mold==2){const f=l*.42,n=Math.round(B/(l*.75)),s=B/n;x.fillStyle="#f4ead9";for(let i=0;i<n;i++)for(const X of[l*.29,A-l*.29-f]){x.beginPath();x.roundRect(X,(i+.5)*s-f*.36,f,f*.72,f*.14);x.fill()}}return[A,B]}
+function pinta(){if(!tex||!$("#revelar").classList.contains("on"))return;const[W,H]=desenha($("#tela"),...medida(1500),{...op(),div:div/100}),v=$("#visor"),q=$("#quadro"),cel=innerWidth<861,s=getComputedStyle(v),pd=2*parseFloat(s.paddingLeft);
+ const mw=v.clientWidth-pd,mh=cel?innerHeight*.46:v.clientHeight-pd,z=Math.min(mw/W,mh/H);q.style.width=W*z+"px";q.style.height=H*z+"px";
+ $("#barra").style.left=div+"%";$("#nomeF").textContent=filtro.n;$("#posL").hidden=!FMT[fmt][1];
+ $$("#ajustes input").forEach(i=>i.previousElementSibling.textContent=i.id=="k"?i.value+"%":(i.value>0?"+":"")+i.value);$$("#tira button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.n==filtro.n));$$("#formatos button").forEach((b,i)=>b.setAttribute("aria-pressed",i==fmt));$$("#molduras button").forEach((b,i)=>b.setAttribute("aria-pressed",i==mold))}
+function tira(){const l=[SEM,...(grupo?NOSSOS:CAMERA)];$("#tira").innerHTML=l.map(f=>`<button data-n="${f.n}"><canvas width="240" height="180"></canvas>${f.n}</button>`).join("");
+ $$("#tira button").forEach((b,i)=>{b.firstChild.getContext("2d").drawImage(Motor.pinta(mini,240,180,l[i]),0,0);b.onclick=()=>{filtro=l[i];pinta()}});$$(".abas button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g==grupo));pinta()}
+function miniatura(i){const c=document.createElement("canvas"),r=Math.max(480/i.naturalWidth,360/i.naturalHeight);c.width=480;c.height=360;c.getContext("2d").drawImage(i,(480-i.naturalWidth*r)/2,(360-i.naturalHeight*r)/2,i.naturalWidth*r,i.naturalHeight*r);return Motor.textura(c)}
+async function abre(u,d=new Date){try{img=await carrega(u)}catch{return avisa("Não consegui abrir essa foto. Tente um arquivo JPG ou PNG.")}if(tex){Motor.solta(tex);Motor.solta(mini)}quando=d;tex=Motor.textura(img);mini=miniatura(img);$$("#ajustes input").forEach(i=>i.value=i.id=="k"?100:0);tira()}
+let alvo;const pede=a=>{alvo=a;$("#arq").value="";$("#arq").click()},usa=a=>abre(URL.createObjectURL(a),new Date(a.lastModified));
+$("#arq").onchange=e=>{const a=e.target.files[0];if(a)alvo(a)};
+$("#ajustes").innerHTML=[["k","Força do filtro",0,100,100],["luz","Luz",-50,50,0],["cor","Cor",-50,50,0],["con","Contraste",-50,50,0]].map(([i,n,a,b,v])=>`<label class="aj">${n}<output></output><input type="range" id="${i}" min="${a}" max="${b}" value="${v}"></label>`).join("");
+$("#formatos").innerHTML=FMT.map(f=>`<button>${f[0]}</button>`).join("");$$("#formatos button").forEach((b,i)=>b.onclick=()=>{fmt=i;pinta()});
+$("#molduras").innerHTML=MOLD.map(n=>`<button>${n}</button>`).join("");$$("#molduras button").forEach((b,i)=>b.onclick=()=>{mold=i;pinta()});
+let q=0;$$("#revelar input").forEach(i=>i.oninput=()=>{q=q||requestAnimationFrame(()=>{q=0;pinta()})});
+$$(".abas button").forEach(b=>b.onclick=()=>{grupo=+b.dataset.g;tira()});$("#abrir").onclick=()=>pede(usa);$("#nova").onclick=()=>pede(a=>{usa(a);vai("revelar")});
+const Q=$("#quadro"),mexe=e=>{const r=Q.getBoundingClientRect();div=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));pinta()};Q.onpointerdown=e=>{Q.setPointerCapture(e.pointerId);mexe(e);Q.onpointermove=mexe};Q.onpointerup=Q.onpointercancel=()=>Q.onpointermove=null;
+document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();const a=e.dataTransfer.files[0];if(a){usa(a);vai("revelar")}};
+$("#salvar").onclick=async()=>{const c=document.createElement("canvas");desenha(c,...medida(99999),{...op(),div:-1});const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.94)),nome=`Raissa-${filtro.n.replace(/ /g,"-")}.jpg`,f=new File([b],nome,{type:"image/jpeg"});
+ const m=document.createElement("canvas"),z=Math.min(1,700/Math.max(c.width,c.height));m.width=c.width*z;m.height=c.height*z;m.getContext("2d").drawImage(c,0,0,m.width,m.height);ALBUM.unshift([null,filtro.n,m]);album();
+ if(matchMedia("(pointer:coarse)").matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch{return}}else{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}avisa("Cópia salva. A foto original não mudou.")};
+// álbum
+const ALBUM=[["festa","Flash de festa"],["praia","Maresia"],["gato","Filme antigo"],["por-do-sol","Fim de tarde"],["flores","Algodão-doce"],["viagem","Vívido"]],GIRO=[-1.5,2,-2,1.6,-1.2,2.2];
+const ADES=[["laco","4%","-3%",84],["globo","62%","-4%",82],["borboleta","92%","36%",88],["margarida","-3%","60%",80],["oculos","60%","62%",92],["cereja","92%","90%",74]];
+async function album(){const p=$("#pagina");p.innerHTML=ALBUM.slice(0,6).map(([f,n],i)=>`<button class="foto ${i?"":"g"}" style="--r:${GIRO[i]}deg" aria-label="Abrir foto com ${n}"><canvas></canvas><span>${n}</span></button>`).join("")+ADES.map(([n,x,y,t])=>`<img class="ades" src="img/${n}.webp" alt="" style="left:${x};top:${y};--t:${t}px">`).join("");
+ const b=[...p.querySelectorAll(".foto")];for(const [i,[f,n,pronta]] of ALBUM.slice(0,6).entries()){const c=b[i].firstChild;if(pronta){c.width=pronta.width;c.height=pronta.height;c.getContext("2d").drawImage(pronta,0,0);b[i].onclick=()=>avisa("Essa já está revelada e salva.");continue}
+  const t=Motor.textura(await carrega(FOTOS[f]));c.width=i?480:1000;c.height=c.width*.75;c.getContext("2d").drawImage(Motor.pinta(t,c.width,c.height,acha(n)),0,0);Motor.solta(t);b[i].onclick=()=>{filtro=acha(n);grupo=NOSSOS.includes(filtro)?1:0;abre(FOTOS[f]);vai("revelar")}}}
+// dicas: [id, nome, foto, título, na câmera, enquadrar, evite, filtro, estilo do erro]
+const DICAS=[
+["ajuste","Primeiro ajuste","@camera","Faça isso uma vez só","No menu, troque a Qualidade de Normal pra Best. A câmera vem em Normal, e na Best a foto guarda mais detalhe.","Deixe a data da câmera desligada: a que ela grava não sai mais. No Revelar dá pra pôr e tirar quando quiser.","Se o céu ou a pele saem brancos demais, use o modo P e baixe a exposição pra -0,3."],
+["passar","Passar as fotos","@camera","Da câmera pro computador","Ligue o cabo USB com a câmera ligada. Ela aparece no computador como um pen drive.","Copie as fotos pra uma pasta antes de mexer nelas. Editar direto no cartão pode estragar os arquivos.","No celular, use um leitor de cartão SD que encaixe no seu iPhone. O manual da câmera não fala em Wi-Fi."],
+["praia","Praia","praia","Praia sem foto lavada","Escolha a cena Beach (praia). Rosto escuro contra o sol? Use o modo P com o flash forçado.","Mar reto, na linha de cima. A pessoa fica de lado, com espaço pra onde ela olha.","Horizonte torto e sol de meio-dia. Antes das 10h e depois das 16h a luz é mais bonita.","Maresia","transform:rotate(-7deg) scale(1.25);filter:brightness(1.45) contrast(.8) saturate(.6)"],
+["sol","Pôr do sol","por-do-sol","Pôr do sol com cor","Escolha a cena Sunset (pôr do sol) e deixe o flash desligado.","Sol num cruzamento das linhas. Uma pessoa na frente vira silhueta.","Foto clara demais, que apaga a cor do céu. No modo P, baixe a exposição.","Fim de tarde","filter:brightness(1.75) saturate(.5)"],
+["noite","Noite","noite","Noite sem tremer","Escolha a cena Night Landscape. Pra foto de gente, Night Portrait.","Apoie a câmera num muro ou mesa e use o timer de 2 segundos: seu dedo não balança a foto.","Usar zoom à noite. Entra menos luz e a foto treme mais; chegue perto andando.","Disco","filter:url(#treme) brightness(.8)"],
+["retrato","Retrato","retrato","Retrato que valoriza","Escolha a cena Portrait. Com zoom, fique a pelo menos 1 metro pra câmera conseguir focar.","Olhos na linha de cima. A pessoa perto da janela, com a luz vindo de lado.","Longe demais e com pouca luz: o rosto some. Chegue perto ou vire a pessoa pra janela.","Salão","filter:brightness(.5) contrast(.9) blur(2px)"],
+["viagem","Viagem","viagem","Você e o cartão-postal","Deixe o zoom todo aberto. No modo P, com sol forte, baixe a exposição pra -0,3: o céu fica mais azul.","Venha pra perto da câmera e deixe o monumento atrás, inteiro. Longe, você vira um pontinho.","Zoom demais: a torre fica cortada e ninguém sabe onde você estava.","Vívido","transform:scale(2) translate(-12%,-8%);filter:brightness(1.35) saturate(.7)"],
+["espelho","Espelho","espelho","Foto no espelho","Flash desligado e luz do quarto acesa. Fique a mais de 60 cm do espelho pra câmera focar.","Câmera na altura do peito, um pouco de lado, pra não tampar o rosto. Olhe pra lente no reflexo.","Flash direto no espelho: vira um clarão no meio da foto.","Digital 2003","filter:brightness(.6) contrast(1.2)"],
+["festa","Festa","festa","Festa com cara de 2003","Escolha a cena Party e fique sem zoom. O flash alcança mais ou menos 4 metros.","Todo mundo juntinho e perto. Rosto enchendo a foto fica mais divertido que o salão vazio.","Tirar outra logo em seguida: o flash leva até 6 segundos pra carregar, e a próxima sai escura.","Flash de festa","filter:brightness(.32) saturate(.7) blur(1.5px)"]];
+let d=2,bom=1;function dica(){const[,,f,t,c,e,v,fi,ruim]=DICAS[d],o=f[0]=="@";
+ $("#des").innerHTML=`<img class="${o?"obj":""}" src="${o?"img/"+f.slice(1)+".webp":FOTOS[f]}" alt="" style="${bom||o?"":ruim}">`+(o?"":`<svg viewBox="0 0 300 300" preserveAspectRatio="none"><path d="M100 0V300M200 0V300M0 100H300M0 200H300" stroke="#fff" opacity=".6" vector-effect="non-scaling-stroke"/></svg>`);
+ $("#des").classList.toggle("clarao",!bom&&f=="espelho");
+ const T=o?(d?["Pelo cabo","Antes de editar","No celular"]:["Qualidade","Data","Foto clara demais"]):["Na câmera","Na hora de enquadrar","Evite"];
+ $("#texto").innerHTML=`<h1>${t}</h1><div class="pede"><h2>${T[0]}</h2><p>${c}</p></div><div><h2>${T[1]}</h2><p>${e}</p></div><div><h2>${T[2]}</h2><p>${v}</p></div>`+(fi?`<button class="bt">Usar o filtro ${fi}</button>`:"");
+ if(fi)$("#texto .bt").onclick=()=>{filtro=acha(fi);grupo=NOSSOS.includes(filtro)?1:0;tira();vai("revelar")};$("#dupla").hidden=o;
+ $$("#cenas button").forEach((b,i)=>b.setAttribute("aria-pressed",i==d));$$("#dupla button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.b==bom))}
+$("#cenas").innerHTML=DICAS.map(x=>`<button>${x[1]}</button>`).join("");$$("#cenas button").forEach((b,i)=>b.onclick=()=>{d=i;bom=1;dica()});$$("#dupla button").forEach(b=>b.onclick=()=>{bom=+b.dataset.b;dica()});
+document.body.insertAdjacentHTML("beforeend",'<svg width="0" height="0" style="position:absolute"><filter id="treme"><feGaussianBlur stdDeviation="14 1"/></filter></svg>');
+$$("[data-dica]").forEach(b=>b.onclick=()=>{d=DICAS.findIndex(x=>x[0]==b.dataset.dica);dica();vai("dicas")});
+// missões
+const M=[["Contra a luz","Fique de frente pro sol baixinho e deixe alguém virar silhueta.","sol",["por-do-sol"]],["Todo mundo junto","Junte a turma, ligue o flash e chegue perto. Vale careta.","globo",["festa"]],["Bem de pertinho","Ligue o macro e encha a foto com uma coisa pequena. Flor, anel, textura de tecido.","margarida",["flores"]],["Uma cor só","Escolha uma cor de manhã e fotografe só ela o dia inteiro.","coracao",[]],["Turista na sua cidade","Escolha um lugar famoso perto de você e tire três fotos bem diferentes.","borboleta",["viagem","noite","praia"]]].map(m=>(m[3]=m[3].map(f=>FOTOS[f]),m));
+let m=0;function missao(){const[t,x,,a]=M[m];$("#mT").textContent=t;$("#mD").textContent=a.length>2?"Missão completa, o adesivo é seu! Clique numa foto pra revelar.":x;
+ $("#filme").innerHTML=[0,1,2].map(i=>a[i]?`<button aria-label="Revelar foto ${i+1}"><img src="${a[i]}" alt=""></button>`:`<button><b>+</b>Colocar foto</button>`).join("");$$("#filme button").forEach((b,i)=>b.onclick=()=>a[i]?(abre(a[i]),vai("revelar")):pede(f=>{a.push(URL.createObjectURL(f));missao();if(a.length==3)avisa("Você ganhou um adesivo!")}));
+ $("#lista").innerHTML=M.map((y,i)=>`<li><button aria-pressed="${i==m}"><img class="${y[3].length>2?"":"falta"}" src="img/${y[2]}.webp" alt="">${y[0]}<small>${y[3].length>2?"Completa":y[3].length+" de 3 fotos"}</small></button></li>`).join("");$$("#lista button").forEach((b,i)=>b.onclick=()=>{m=i;missao()})}
+function vai(t){$$("section").forEach(s=>s.classList.toggle("on",s.id==t));$$("nav button").forEach(b=>b.dataset.t==t?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));history.replaceState(0,"","#"+t);scrollTo(0,0);pinta()}
+$$("[data-t]").forEach(b=>b.onclick=()=>vai(b.dataset.t));addEventListener("resize",pinta);
+(async()=>{if(!Motor)return avisa("Este navegador não roda os filtros. Abra no Chrome ou no Safari atualizado.");dica();missao();const h=location.hash.slice(1);vai(["revelar","dicas","missoes"].includes(h)?h:"album");await abre(FOTOS.praia,new Date);await album();document.title="Raíssa.jpg"})();

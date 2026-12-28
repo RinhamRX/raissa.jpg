@@ -1,0 +1,6 @@
+// álbum
+const ALBUM=[["festa","Flash de festa"],["praia","Maresia"],["gato","Filme antigo"],["por-do-sol","Fim de tarde"],["flores","Algodão-doce"],["viagem","Vívido"]],GIRO=[-1.5,2,-2,1.6,-1.2,2.2];
+const ADES=[["laco","4%","-3%",84],["globo","62%","-4%",82],["borboleta","92%","36%",88],["margarida","-3%","60%",80],["oculos","60%","62%",92],["cereja","92%","90%",74]];
+async function album(){const p=$("#pagina");p.innerHTML=ALBUM.slice(0,6).map(([f,n],i)=>`<button class="foto ${i?"":"g"}" style="--r:${GIRO[i]}deg" aria-label="Abrir foto com ${n}"><canvas></canvas><span>${n}</span></button>`).join("")+ADES.map(([n,x,y,t])=>`<img class="ades" src="img/${n}.webp" alt="" style="left:${x};top:${y};--t:${t}px">`).join("");
+ const b=[...p.querySelectorAll(".foto")];for(const [i,[f,n,pronta]] of ALBUM.slice(0,6).entries()){const c=b[i].firstChild;if(pronta){c.width=pronta.width;c.height=pronta.height;c.getContext("2d").drawImage(pronta,0,0);b[i].onclick=()=>avisa("Essa já está revelada e salva.");continue}
+  const t=Motor.textura(await carrega(FOTOS[f]));c.width=i?480:1000;c.height=c.width*.75;c.getContext("2d").drawImage(Motor.pinta(t,c.width,c.height,acha(n)),0,0);Motor.solta(t);b[i].onclick=()=>{filtro=acha(n);grupo=NOSSOS.includes(filtro)?1:0;abre(FOTOS[f]);vai("revelar")}}}
