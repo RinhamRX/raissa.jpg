@@ -15,10 +15,12 @@
  <div class="filtros"><div class="abas" role="group" aria-label="Tipo de filtro"><button data-g="0">Da Kodak</button><button data-g="1">Da Raíssa</button></div><div class="tira" id="tira"></div></div></section>
 <section id="dicas"><div class="cenas" id="cenas"></div><div class="visor cenaV"><div class="des" id="des"></div><div class="dupla" id="dupla"><button data-b="1">Faça assim</button><button data-b="0">Evite</button></div></div><div class="texto" id="texto"></div></section>
 <section id="missoes"><div class="missao"><h1 id="mT"></h1><p id="mD"></p><div class="filme" id="filme"></div></div><div class="lado"><h2>Cartela de adesivos</h2><p>Complete 3 fotos e ganhe o adesivo da missão.</p><ul id="lista"></ul></div></section>
-</main><input type="file" id="arq" accept="image/*" hidden><div id="aviso" role="status"></div>
+</main><dialog id="aberta" aria-labelledby="abFiltro"><div class="caixa"><img id="abImg" alt=""><div class="abInfo"><h2 id="abFiltro"></h2><p id="abData"></p><div class="abAcoes" id="abAcoes"><button class="bt" id="abBaixar">Baixar de novo</button><button class="bt leve" id="abApagar">Apagar do álbum</button><button class="bt leve" id="abFechar">Fechar</button></div><div class="abConf" id="abConf" hidden><p>Apagar esta foto? Não dá pra desfazer.</p><div class="abAcoes"><button class="bt" id="abSim">Apagar</button><button class="bt leve" id="abNao">Ficar com ela</button></div></div></div></div></dialog><input type="file" id="arq" accept="image/*" hidden><div id="aviso" role="status"></div>
 <script src="js/fotos.js"></script>
 <script src="js/filtros.js"></script>
 <script src="js/comum.js"></script>
+<script src="js/banco.js"></script>
+<script src="js/data-foto.js"></script>
 <script src="js/revelar.js"></script>
 <script src="js/album.js"></script>
 <script src="js/dicas.js"></script>

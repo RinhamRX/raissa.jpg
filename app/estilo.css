@@ -74,3 +74,41 @@ section{height:100%;display:none;gap:24px 28px}section.on{display:grid}
 
 .des.clarao:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 55%,#fff 0 9%,#fffc 16%,#fff0 48%)}
 .fim{position:sticky;bottom:-20px;background:var(--claro);padding-top:8px;padding-bottom:20px;margin-bottom:-20px}
+.foto,.vaga{min-width:0}
+.vaga{border:2px dashed #e69ec2;border-radius:10px;background:#fff5fa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;color:var(--suave);text-align:center;min-height:0;transform:rotate(var(--r))}
+.vaga.g{grid-column:span 2;grid-row:span 2}
+button.vaga{border-color:var(--cereja);background:#fff;color:var(--cereja);font-weight:700;font-size:17px;transition:transform .2s,background .2s}
+button.vaga:before{content:"+";font-size:32px;line-height:1;font-weight:400}
+button.vaga:hover,button.vaga:focus-visible{transform:rotate(0) scale(1.04);background:#fff0f7;z-index:3}
+div.vaga{opacity:.55;pointer-events:none}
+.pagina.com-folhear{grid-template-rows:repeat(3,minmax(0,1fr)) auto}
+.folhear{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:2px;position:relative;z-index:2}
+.folhear span{font-size:16px;color:var(--suave);font-weight:700;text-align:center}
+.folhear .bt{padding:7px 14px;font-size:16px}
+.bt:disabled{opacity:.42;cursor:default;transform:none}
+.bt:disabled:active{transform:none;box-shadow:0 4px 0 var(--cereja2)}
+.bt.leve:disabled:active{box-shadow:0 4px 0 #c3a6dd}
+#aberta{border:0;padding:0;background:transparent;max-width:min(92vw,860px);max-height:90dvh;margin:auto;overflow:visible}
+#aberta::backdrop{background:#2a1238b8;backdrop-filter:blur(3px)}
+#aberta .caixa{background:var(--claro);color:var(--tinta);border-radius:22px;padding:18px;box-shadow:0 18px 44px #18062470;display:flex;flex-direction:column;gap:14px;max-height:90dvh;overflow:auto}
+#abImg{display:block;max-width:100%;max-height:calc(90dvh - 175px);width:auto;height:auto;margin:0 auto;border-radius:12px;background:var(--visor);object-fit:contain}
+.abInfo{display:flex;flex-direction:column;gap:8px;text-align:center}
+.abInfo h2{font-size:26px}
+.abInfo p{color:var(--suave);font-size:16px}
+.abAcoes{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding-top:4px}
+.abConf p{color:var(--tinta);font-weight:700;margin-bottom:8px}
+@media(max-height:800px) and (min-width:861px){.folhear .bt{padding:5px 12px;font-size:15px}button.vaga{font-size:15px;padding:8px}}
+@media(max-width:860px){.pagina.com-folhear{grid-template-rows:none}.foto .img{flex:none;aspect-ratio:4/3}.vaga{aspect-ratio:4/3}.folhear{gap:6px}.folhear .bt{padding:7px 10px;font-size:14px}.folhear span{font-size:14px}#aberta .caixa{padding:14px;gap:10px;border-radius:16px}#abImg{max-height:calc(90dvh - 210px)}.abAcoes .bt{padding:10px 14px;font-size:16px}}
+.foto-m{position:relative;aspect-ratio:4/3;min-width:0}
+.filme .abrir-m{width:100%;height:100%;display:block}
+.filme .tirar-m{position:absolute;top:6px;right:6px;width:36px;height:36px;min-width:36px;min-height:36px;aspect-ratio:1;border-radius:50%;background:#2a1238d9;color:#fff;font-size:22px;line-height:1;font-weight:700;display:grid;place-items:center;padding:0;z-index:2;box-shadow:0 1px 4px #0006}
+.filme .tirar-m:hover,.filme .tirar-m:focus-visible{background:var(--cereja)}
+.ades-coracao{top:86%}
+.pagina.com-folhear .ades-coracao{top:auto;bottom:76px}
+@media(max-height:800px) and (min-width:861px){.pagina.com-folhear .ades-coracao{bottom:60px}}
+@media(max-width:860px){.filme .tirar-m{top:4px;right:4px}.pagina.com-folhear .ades-coracao{bottom:64px}}
+/* acertos: virar página no centro (longe da cereja) e folga embaixo na foto aberta */
+.folhear{justify-content:center;gap:22px}
+.folhear .bt{background:var(--ceu)}
+#abImg{max-height:calc(90dvh - 215px)}
+@media(max-width:860px){.folhear{gap:8px}#abImg{max-height:calc(90dvh - 260px)}}

@@ -17,12 +17,13 @@ in vec2 p;out vec2 q;void main(){q=p*.5+.5;gl_Position=vec4(p,0,1);}`,
 F=`#version 300 es
 precision highp float;in vec2 q;out vec4 o;uniform sampler2D T;uniform vec4 R;uniform vec2 Z;
 uniform float k,div,e,c,s,t,g,f,m,v,gr,b,l,ax,ac,as;uniform vec3 so,ho;
+vec3 P(vec4 z){return mix(vec3(1),z.rgb,z.a);} // transparente vira branco
 float L(vec3 x){return dot(x,vec3(.2126,.7152,.0722));}
 float H(vec2 x){vec3 a=fract(vec3(x.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float N(vec2 x){vec2 i=floor(x),u=fract(x);u=u*u*(3.-2.*u);return mix(mix(H(i),H(i+vec2(1,0)),u.x),mix(H(i+vec2(0,1)),H(i+1.),u.x),u.y);}
-void main(){vec2 y=vec2(q.x,1.-q.y),w=R.xy+y*R.zw;vec3 a=texture(T,w).rgb,x=a;
+void main(){vec2 y=vec2(q.x,1.-q.y),w=R.xy+y*R.zw;vec3 a=P(texture(T,w)),x=a;
 if(y.x>=div){
- if(b>0.){float d=log2(max(Z.x,Z.y))-6.;vec3 z=vec3(0);for(int i=0;i<8;i++){float r=float(i)*.785398;z+=textureLod(T,w+vec2(cos(r),sin(r))*.013,d).rgb;}z/=8.;x=mix(x,1.-(1.-x)*(1.-z*.75),b*.6);x=mix(x,z,b*.16);}
+ if(b>0.){float d=log2(max(Z.x,Z.y))-6.;vec3 z=vec3(0);for(int i=0;i<8;i++){float r=float(i)*.785398;z+=P(textureLod(T,w+vec2(cos(r),sin(r))*.013,d));}z/=8.;x=mix(x,1.-(1.-x)*(1.-z*.75),b*.6);x=mix(x,z,b*.16);}
  x*=1.+e;x.r*=1.+t*.6;x.b*=1.-t*.7;x.g*=1.-g*.7;x.rb*=1.+g*.25;
  vec2 d=(y-.5)*vec2(Z.x*R.z/(Z.y*R.w),1.);float r=length(d);
  x*=1.+l*exp(-r*r*7.);
@@ -33,12 +34,17 @@ if(y.x>=div){
  x=mix(a,x,k);
  x*=1.+ax;x=(x-.5)*(1.+ac)+.5;x=mix(vec3(L(x)),x,1.+as);
 }o=vec4(clamp(x,0.,1.),1);}`;
-const pr=gl.createProgram();for(const [t,c] of [[gl.VERTEX_SHADER,V],[gl.FRAGMENT_SHADER,F]]){const h=gl.createShader(t);gl.shaderSource(h,c);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(pr,h)}
+let pr;
+function monta(){pr=gl.createProgram();for(const [t,c] of [[gl.VERTEX_SHADER,V],[gl.FRAGMENT_SHADER,F]]){const h=gl.createShader(t);gl.shaderSource(h,c);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(h));gl.attachShader(pr,h)}
 gl.linkProgram(pr);gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-const at=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
+const at=gl.getAttribLocation(pr,"p");gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0)}
+monta();
+// a placa de vídeo pode reiniciar (ou o celular pausar a aba): remonta e pede pra quem usa carregar a foto de novo
+cv.addEventListener("webglcontextlost",e=>e.preventDefault());cv.addEventListener("webglcontextrestored",()=>{monta();Motor.aoVoltar?.()});
 const U=x=>gl.getUniformLocation(pr,x),MAX=gl.getParameter(gl.MAX_TEXTURE_SIZE);
 const padrao={e:0,c:1,s:1,t:0,g:0,f:0,m:0,v:0,gr:0,b:0,l:0};
 return{
+ perdido:()=>gl.isContextLost(),
  textura(img){let w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,z=Math.min(1,MAX/Math.max(w,h),Math.sqrt(16.7e6/(w*h))),fonte=img;
   if(z<1){fonte=document.createElement("canvas");fonte.width=w=Math.floor(w*z);fonte.height=h=Math.floor(h*z);fonte.getContext("2d").drawImage(img,0,0,w,h)}
   const x=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,fonte);gl.generateMipmap(gl.TEXTURE_2D);

@@ -15,7 +15,7 @@ function medida(max){const c=corte(),W=tex.w*c[2],H=tex.h*c[3],m=margem(W,H),z=M
 function desenha(cv,W,H,o){const[l,t,r,b]=margem(W,H),A=W+l+r,B=H+t+b;if(o.div>=0)o={...o,div:Math.max(0,Math.min(1,(o.div*A-l)/W))};
  const g=Motor.pinta(tex,W,H,filtro,o);cv.width=A;cv.height=B;const x=cv.getContext("2d");x.fillStyle=mold==2?"#120c10":"#fdfbf6";x.fillRect(0,0,A,B);x.drawImage(g,l,t);
  if($("#temData").checked){x.save();x.translate(l,t);carimbo(x,W,H);x.restore()}
- if(mold==2){const f=l*.42,n=Math.round(B/(l*.75)),s=B/n;x.fillStyle="#f4ead9";for(let i=0;i<n;i++)for(const X of[l*.29,A-l*.29-f]){x.beginPath();x.roundRect(X,(i+.5)*s-f*.36,f,f*.72,f*.14);x.fill()}}return[A,B]}
+ if(mold==2&&l>=4){const f=l*.42,n=Math.round(B/(l*.75)),s=B/n;x.fillStyle="#f4ead9";for(let i=0;i<n;i++)for(const X of[l*.29,A-l*.29-f]){x.beginPath();x.roundRect(X,(i+.5)*s-f*.36,f,f*.72,f*.14);x.fill()}}return[A,B]}
 function pinta(){if(!tex||!$("#revelar").classList.contains("on"))return;const[W,H]=desenha($("#tela"),...medida(1500),{...op(),div:div/100}),v=$("#visor"),q=$("#quadro"),cel=innerWidth<861,s=getComputedStyle(v),pd=2*parseFloat(s.paddingLeft);
  const mw=v.clientWidth-pd,mh=cel?innerHeight*.46:v.clientHeight-pd,z=Math.min(mw/W,mh/H);q.style.width=W*z+"px";q.style.height=H*z+"px";
  $("#barra").style.left=div+"%";$("#nomeF").textContent=filtro.n;$("#posL").hidden=!FMT[fmt][1];
@@ -23,8 +23,36 @@ function pinta(){if(!tex||!$("#revelar").classList.contains("on"))return;const[W
 function tira(){const l=[SEM,...(grupo?NOSSOS:CAMERA)];$("#tira").innerHTML=l.map(f=>`<button data-n="${f.n}"><canvas width="240" height="180"></canvas>${f.n}</button>`).join("");
  $$("#tira button").forEach((b,i)=>{b.firstChild.getContext("2d").drawImage(Motor.pinta(mini,240,180,l[i]),0,0);b.onclick=()=>{filtro=l[i];pinta()}});$$(".abas button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g==grupo));pinta()}
 function miniatura(i){const c=document.createElement("canvas"),r=Math.max(480/i.naturalWidth,360/i.naturalHeight);c.width=480;c.height=360;c.getContext("2d").drawImage(i,(480-i.naturalWidth*r)/2,(360-i.naturalHeight*r)/2,i.naturalWidth*r,i.naturalHeight*r);return Motor.textura(c)}
-async function abre(u,d=new Date){try{img=await carrega(u)}catch{return avisa("Não consegui abrir essa foto. Tente um arquivo JPG ou PNG.")}if(tex){Motor.solta(tex);Motor.solta(mini)}quando=d;tex=Motor.textura(img);mini=miniatura(img);$$("#ajustes input").forEach(i=>i.value=i.id=="k"?100:0);tira()}
-let alvo;const pede=a=>{alvo=a;$("#arq").value="";$("#arq").click()},usa=a=>abre(URL.createObjectURL(a),new Date(a.lastModified));
+let seqAbre=0,urlUsa=null;
+async function abre(u,d=new Date,deUsa=false){
+ const id=++seqAbre;
+ let nova;
+ try{nova=await carrega(u)}catch{if(deUsa)URL.revokeObjectURL(u);if(id===seqAbre)avisa("Não consegui abrir essa foto. Tente um arquivo JPG ou PNG.");return}
+ if(id!==seqAbre){if(deUsa)URL.revokeObjectURL(u);return}
+ if(urlUsa){URL.revokeObjectURL(urlUsa);urlUsa=null}
+ if(deUsa)urlUsa=u;
+ img=nova;
+ if(tex){Motor.solta(tex);Motor.solta(mini)}
+ quando=d;tex=Motor.textura(img);mini=miniatura(img);
+ $$("#ajustes input").forEach(i=>i.value=i.id=="k"?100:0);
+ tira();
+}
+if(Motor)Motor.aoVoltar=()=>{if(!img)return;tex=Motor.textura(img);mini=miniatura(img);tira()};
+let alvo;
+const pede=a=>{alvo=a;$("#arq").value="";$("#arq").click()};
+async function usa(a){
+ const id=++seqAbre;
+ const d=await dataDaFoto(a);
+ if(id!==seqAbre)return;
+ return abre(URL.createObjectURL(a),d,true);
+}
+const paraBlob=(c,q)=>new Promise(r=>c.toBlob(r,"image/jpeg",q));
+async function baixaFoto(blob,nomeFiltro){
+ const nome=`Raissa-${(nomeFiltro||"foto").replace(/ /g,"-")}.jpg`,f=new File([blob],nome,{type:"image/jpeg"});
+ if(matchMedia("(pointer:coarse)").matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return true}catch{return false}}
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000);
+ return true;
+}
 $("#arq").onchange=e=>{const a=e.target.files[0];if(a)alvo(a)};
 $("#ajustes").innerHTML=[["k","Força do filtro",0,100,100],["luz","Luz",-50,50,0],["cor","Cor",-50,50,0],["con","Contraste",-50,50,0]].map(([i,n,a,b,v])=>`<label class="aj">${n}<output></output><input type="range" id="${i}" min="${a}" max="${b}" value="${v}"></label>`).join("");
 $("#formatos").innerHTML=FMT.map(f=>`<button>${f[0]}</button>`).join("");$$("#formatos button").forEach((b,i)=>b.onclick=()=>{fmt=i;pinta()});
@@ -33,6 +61,28 @@ let q=0;$$("#revelar input").forEach(i=>i.oninput=()=>{q=q||requestAnimationFram
 $$(".abas button").forEach(b=>b.onclick=()=>{grupo=+b.dataset.g;tira()});$("#abrir").onclick=()=>pede(usa);$("#nova").onclick=()=>pede(a=>{usa(a);vai("revelar")});
 const Q=$("#quadro"),mexe=e=>{const r=Q.getBoundingClientRect();div=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));pinta()};Q.onpointerdown=e=>{Q.setPointerCapture(e.pointerId);mexe(e);Q.onpointermove=mexe};Q.onpointerup=Q.onpointercancel=()=>Q.onpointermove=null;
 document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();const a=e.dataTransfer.files[0];if(a){usa(a);vai("revelar")}};
-$("#salvar").onclick=async()=>{const c=document.createElement("canvas");desenha(c,...medida(99999),{...op(),div:-1});const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.94)),nome=`Raissa-${filtro.n.replace(/ /g,"-")}.jpg`,f=new File([b],nome,{type:"image/jpeg"});
- const m=document.createElement("canvas"),z=Math.min(1,700/Math.max(c.width,c.height));m.width=c.width*z;m.height=c.height*z;m.getContext("2d").drawImage(c,0,0,m.width,m.height);ALBUM.unshift([null,filtro.n,m]);album();
- if(matchMedia("(pointer:coarse)").matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch{return}}else{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}avisa("Cópia salva. A foto original não mudou.")};
+$("#salvar").onclick=async()=>{
+ const bt=$("#salvar");
+ if(!tex||bt.disabled)return;
+ if(Motor.perdido())return avisa("A imagem precisou recarregar. Tente salvar de novo.");
+ bt.disabled=true;
+ try{
+  // guarda agora: ela pode trocar de filtro ou de foto enquanto o JPEG é gerado
+  const nome=filtro.n,data=quando;
+  const c=document.createElement("canvas");
+  desenha(c,...medida(99999),{...op(),div:-1});
+  if(Motor.perdido())return avisa("A imagem precisou recarregar. Tente salvar de novo.");
+  const blob=await paraBlob(c,.94);
+  if(!blob)return avisa("Não consegui gerar a foto. Tente de novo.");
+  const m=document.createElement("canvas"),z=Math.min(1,1000/Math.max(c.width,c.height));
+  m.width=Math.max(1,Math.round(c.width*z));m.height=Math.max(1,Math.round(c.height*z));
+  m.getContext("2d").drawImage(c,0,0,m.width,m.height);
+  const miniBlob=await paraBlob(m,.85);
+  if(!miniBlob)return avisa("Não consegui gerar a foto. Tente de novo.");
+  // guarda e baixa ao mesmo tempo: um problema no álbum não segura a cópia
+  const guardando=Banco.guardaFoto({blob,mini:miniBlob,filtro:nome,quando:data}).then(()=>album(0)).then(()=>null,e=>e);
+  const ok=await baixaFoto(blob,nome),erroBanco=await guardando;
+  if(erroBanco)avisa(erroBanco.message||"Não consegui guardar a foto no álbum.");
+  else if(ok)avisa("Cópia salva e guardada no álbum.");
+ }finally{bt.disabled=false}
+};

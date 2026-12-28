@@ -71,7 +71,6 @@ const Banco = (() => {
       try {
         req = idb.open(NOME_BANCO, VERSAO)
       } catch (err) {
-        limpa()
         reject(traduzErro(err, true))
         return
       }
@@ -108,6 +107,12 @@ const Banco = (() => {
     })
 
     promessaBanco = tentativa
+    // falhou ao abrir: a próxima chamada tenta de novo
+    tentativa.catch(() => {
+      if (promessaBanco === tentativa) {
+        promessaBanco = null
+      }
+    })
     return tentativa
   }
 
