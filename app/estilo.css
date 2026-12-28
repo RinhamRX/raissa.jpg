@@ -112,3 +112,29 @@ div.vaga{opacity:.55;pointer-events:none}
 .folhear .bt{background:var(--ceu)}
 #abImg{max-height:calc(90dvh - 215px)}
 @media(max-width:860px){.folhear{gap:8px}#abImg{max-height:calc(90dvh - 260px)}}
+/* dicas desenhadas: setas e modos da câmera */
+.setas{height:100%;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:10px;padding:6%;background:var(--sol)}
+.setas div{background:var(--claro);border-radius:16px;display:grid;place-content:center;text-align:center;padding:6px;line-height:1.2}.setas b{display:block;font-size:1.3em}
+.setas .cima{grid-area:1/2}.setas .esq{grid-area:2/1}.setas .set{grid-area:2/2;background:var(--cereja);color:#fff}.setas .dir{grid-area:2/3}.setas .baixo{grid-area:3/2}
+.modos{list-style:none;margin:0;height:100%;display:grid;grid-template:1fr 1fr/1fr 1fr;gap:12px;padding:6%;background:var(--sol)}
+.modos li{background:var(--claro);border-radius:16px;display:grid;place-content:center;text-align:center;padding:8px;line-height:1.25}.modos b{display:block;font-size:2em;line-height:1.1}
+@media(min-width:861px){.cenas button{padding:12px 10px;font-size:17px;text-align:center}}
+/* cópia de segurança */
+.texto-bt{padding:10px 2px;text-decoration:underline;text-underline-offset:4px;font-size:17px}
+#copia{border:0;padding:0;background:transparent;max-width:min(92vw,520px);margin:auto}#copia::backdrop{background:#2a1238b8}
+#copia .caixa{background:var(--claro);color:var(--tinta);border-radius:22px;padding:24px;display:grid;gap:14px}#copia h2{font-size:30px}#coS{font-weight:700;color:var(--cereja2)}#coS:empty{display:none}#copia .abAcoes{justify-content:flex-start}
+/* celular: dedo no lugar do mouse */
+@media(max-width:860px){
+ .capa{display:grid;grid-template-columns:minmax(0,1fr) 40%;gap:12px 8px;align-items:center;padding-top:0}
+ .capa h1{font-size:clamp(40px,12.5vw,58px)}.cam{grid-area:1/2;height:150px;width:116%;margin-left:-8%}
+ .capa p,.acoes{grid-column:1/-1}.acoes{display:grid;grid-template-columns:1fr 1fr;gap:12px 10px}.acoes .bt{padding:13px 6px;font-size:16px}.acoes .texto-bt{grid-column:1/-1;min-height:44px;padding:4px}
+ .pagina{margin-top:6px}
+ .folhear .bt,.formatos button,.dupla button,.abAcoes .bt{min-height:44px}.foto-m .tirar-m{width:40px;height:40px}
+ .fim{bottom:calc(66px + env(safe-area-inset-bottom));margin-bottom:0;padding-bottom:12px;z-index:3}
+ .ades[src*=oculos]{left:62%!important;top:auto!important;bottom:92px}.pagina:not(.com-folhear) .ades[src*=oculos]{bottom:40px}
+ .ades[src*=cereja]{left:auto!important;right:-6px;top:auto!important;bottom:-14px}.ades[src*="sol."]{left:auto!important;right:-8px}.ades[src*=borboleta]{left:auto!important;right:-10px}
+ .ades{max-width:64px}
+ .setas,.modos{font-size:14px;gap:8px}
+ #copia .caixa{padding:20px 18px}#copia .abAcoes{display:grid}
+}
+@media(max-width:860px){.ades[src*=oculos]{left:54%!important}.ades[src*=cereja]{right:-10px;bottom:96px}.pagina:not(.com-folhear) .ades[src*=cereja]{bottom:36px}#copia .abAcoes{justify-content:stretch}#visor{box-shadow:-18px 0 0 var(--ceu),18px 0 0 var(--ceu),0 -8px 0 var(--ceu)}}

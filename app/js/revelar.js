@@ -49,7 +49,7 @@ async function usa(a){
 const paraBlob=(c,q)=>new Promise(r=>c.toBlob(r,"image/jpeg",q));
 async function baixaFoto(blob,nomeFiltro){
  const nome=`Raissa-${(nomeFiltro||"foto").replace(/ /g,"-")}.jpg`,f=new File([blob],nome,{type:"image/jpeg"});
- if(matchMedia("(pointer:coarse)").matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return true}catch{return false}}
+ if(matchMedia("(pointer:coarse)").matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){if(e.name!="AbortError")avisa("Já está no álbum. Abra a foto lá e toque em Baixar de novo.");return false}}
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000);
  return true;
 }

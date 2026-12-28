@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover"><title>Raíssa.jpg</title>
+<meta name="theme-color" content="#ead9f7"><meta name="apple-mobile-web-app-title" content="Raíssa.jpg"><meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="app.webmanifest"><link rel="icon" href="icones/icone-192.png"><link rel="apple-touch-icon" href="icones/icone-180.png">
 <link rel="stylesheet" href="estilo.css"></head><body>
 <header><button class="marca" data-t="album" aria-label="Raíssa.jpg, ir pro álbum"><img src="img/borboleta.webp" alt="">Raíssa<b>.jpg</b></button>
 <nav aria-label="Telas"><button data-t="album">Álbum</button><button data-t="revelar">Revelar</button><button data-t="dicas">Dicas</button><button data-t="missoes">Missões</button></nav></header>
 <main>
-<section id="album"><div class="capa"><h1>O álbum da Raíssa</h1><p>Passe as fotos da câmera pro computador, escolha um filtro e guarde aqui as preferidas.</p>
- <div class="acoes"><button class="bt" id="nova">Revelar uma foto</button><button class="bt leve" data-dica="passar">Como passar as fotos</button></div><img class="cam" src="img/camera.webp" alt=""></div>
+<section id="album"><div class="capa"><h1>O álbum da Raíssa</h1><p>Passe as fotos da câmera pra cá, escolha um filtro e guarde as preferidas.</p>
+ <div class="acoes"><button class="bt" id="nova">Revelar uma foto</button><button class="bt leve" data-dica="passar">Como passar as fotos</button><button class="texto-bt" id="abreCopia">Guardar uma cópia de tudo</button></div><img class="cam" src="img/camera.webp" alt=""></div>
  <div class="pagina" id="pagina"></div></section>
 <section id="revelar"><div class="visor" id="visor"><div class="quadro" id="quadro"><canvas id="tela" aria-label="Foto com o filtro"></canvas><div class="corte" id="barra"></div><span class="etq a">Antes</span><span class="etq d">Depois</span></div></div>
  <div class="lado"><h2 id="nomeF"></h2><div class="ajustes" id="ajustes"></div>
@@ -15,7 +17,7 @@
  <div class="filtros"><div class="abas" role="group" aria-label="Tipo de filtro"><button data-g="0">Da Kodak</button><button data-g="1">Da Raíssa</button></div><div class="tira" id="tira"></div></div></section>
 <section id="dicas"><div class="cenas" id="cenas"></div><div class="visor cenaV"><div class="des" id="des"></div><div class="dupla" id="dupla"><button data-b="1">Faça assim</button><button data-b="0">Evite</button></div></div><div class="texto" id="texto"></div></section>
 <section id="missoes"><div class="missao"><h1 id="mT"></h1><p id="mD"></p><div class="filme" id="filme"></div></div><div class="lado"><h2>Cartela de adesivos</h2><p>Complete 3 fotos e ganhe o adesivo da missão.</p><ul id="lista"></ul></div></section>
-</main><dialog id="aberta" aria-labelledby="abFiltro"><div class="caixa"><img id="abImg" alt=""><div class="abInfo"><h2 id="abFiltro"></h2><p id="abData"></p><div class="abAcoes" id="abAcoes"><button class="bt" id="abBaixar">Baixar de novo</button><button class="bt leve" id="abApagar">Apagar do álbum</button><button class="bt leve" id="abFechar">Fechar</button></div><div class="abConf" id="abConf" hidden><p>Apagar esta foto? Não dá pra desfazer.</p><div class="abAcoes"><button class="bt" id="abSim">Apagar</button><button class="bt leve" id="abNao">Ficar com ela</button></div></div></div></div></dialog><input type="file" id="arq" accept="image/*" hidden><div id="aviso" role="status"></div>
+</main><dialog id="aberta" aria-labelledby="abFiltro"><div class="caixa"><img id="abImg" alt=""><div class="abInfo"><h2 id="abFiltro"></h2><p id="abData"></p><div class="abAcoes" id="abAcoes"><button class="bt" id="abBaixar">Baixar de novo</button><button class="bt leve" id="abApagar">Apagar do álbum</button><button class="bt leve" id="abFechar">Fechar</button></div><div class="abConf" id="abConf" hidden><p>Apagar esta foto? Não dá pra desfazer.</p><div class="abAcoes"><button class="bt" id="abSim">Apagar</button><button class="bt leve" id="abNao">Ficar com ela</button></div></div></div></div></dialog><dialog id="copia" aria-labelledby="coT"><div class="caixa"><h2 id="coT">Cópia de segurança</h2><p>Suas fotos ficam guardadas só neste navegador. Se ele for limpo, elas somem. Baixe uma cópia de vez em quando.</p><p id="coS" role="status"></p><div class="abAcoes"><button class="bt" id="coBaixar">Baixar cópia</button><button class="bt leve" id="coTrazer">Trazer uma cópia</button><button class="bt leve" id="coFechar">Fechar</button></div></div></dialog><input type="file" id="arqCopia" hidden><input type="file" id="arq" accept="image/*" hidden><div id="aviso" role="status"></div>
 <script src="js/fotos.js"></script>
 <script src="js/filtros.js"></script>
 <script src="js/comum.js"></script>
@@ -23,6 +25,8 @@
 <script src="js/data-foto.js"></script>
 <script src="js/revelar.js"></script>
 <script src="js/album.js"></script>
+<script src="js/copia.js"></script>
 <script src="js/dicas.js"></script>
 <script src="js/missoes.js"></script>
+<script src="js/tela-copia.js"></script>
 <script src="js/inicio.js"></script></body></html>

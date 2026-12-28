@@ -246,6 +246,205 @@ const Banco = (() => {
     return mapa
   }
 
+  async function exportaTudo() {
+    return transacao(["fotos", "cheias", "missoes"], "readonly", (tx, defineResultado) => {
+      let listaFotos = []
+      let listaCheias = []
+      let listaMissoes = []
+      let pendentes = 3
+
+      const termina = () => {
+        pendentes -= 1
+        if (pendentes > 0) {
+          return
+        }
+
+        const cheiasPorId = new Map()
+        for (const item of listaCheias) {
+          if (item && item.blob instanceof Blob) {
+            cheiasPorId.set(item.id, item.blob)
+          }
+        }
+
+        listaFotos.sort((a, b) => b.criada - a.criada)
+
+        const fotos = []
+        for (const item of listaFotos) {
+          const blob = cheiasPorId.get(item.id)
+          if (!(item.mini instanceof Blob) || !blob) {
+            continue
+          }
+          fotos.push({
+            id: item.id,
+            filtro: item.filtro,
+            quando: item.quando,
+            criada: item.criada,
+            mini: item.mini,
+            blob
+          })
+        }
+
+        const missoes = {}
+        for (const item of listaMissoes) {
+          if (!Array.isArray(item.fotos)) {
+            continue
+          }
+          const validas = item.fotos.filter((foto) => foto instanceof Blob).slice(0, 3)
+          if (validas.length > 0) {
+            missoes[item.id] = validas
+          }
+        }
+
+        defineResultado({ fotos, missoes })
+      }
+
+      const reqFotos = tx.objectStore("fotos").getAll()
+      reqFotos.onsuccess = () => {
+        listaFotos = reqFotos.result || []
+        termina()
+      }
+
+      const reqCheias = tx.objectStore("cheias").getAll()
+      reqCheias.onsuccess = () => {
+        listaCheias = reqCheias.result || []
+        termina()
+      }
+
+      const reqMissoes = tx.objectStore("missoes").getAll()
+      reqMissoes.onsuccess = () => {
+        listaMissoes = reqMissoes.result || []
+        termina()
+      }
+    })
+  }
+
+  async function importaTudo(dados) {
+    if (!dados || typeof dados !== "object") {
+      throw new Error("Os dados pra importar estão inválidos.")
+    }
+
+    const listaFotos = Array.isArray(dados.fotos) ? dados.fotos : []
+    const mapaMissoes = dados.missoes && typeof dados.missoes === "object" && !Array.isArray(dados.missoes)
+      ? dados.missoes
+      : {}
+    const entradasMissoes = Object.entries(mapaMissoes)
+
+    for (const [, fotosMissao] of entradasMissoes) {
+      if (!Array.isArray(fotosMissao)) {
+        throw new Error("As fotos da missão precisam vir numa lista.")
+      }
+      if (fotosMissao.length > 3) {
+        throw new Error("Cada missão aceita no máximo 3 fotos.")
+      }
+    }
+
+    return transacao(["fotos", "cheias", "missoes"], "readwrite", (tx, defineResultado) => {
+      const lojaFotos = tx.objectStore("fotos")
+      const lojaCheias = tx.objectStore("cheias")
+      const lojaMissoes = tx.objectStore("missoes")
+
+      let chavesFotos = []
+      let chavesCheias = []
+      let registrosMissoes = []
+      let pendentes = 3
+
+      const grava = () => {
+        pendentes -= 1
+        if (pendentes > 0) {
+          return
+        }
+
+        try {
+          const idsExistentes = new Set(chavesFotos)
+          for (const chave of chavesCheias) {
+            idsExistentes.add(chave)
+          }
+
+          const fotosDaqui = new Map()
+          for (const item of registrosMissoes) {
+            fotosDaqui.set(item.id, Array.isArray(item.fotos) ? item.fotos.filter(Boolean) : [])
+          }
+
+          let fotosEntraram = 0
+          for (const foto of listaFotos) {
+            if (!foto || idsExistentes.has(foto.id)) {
+              continue
+            }
+            idsExistentes.add(foto.id)
+
+            const dataQuando = foto.quando instanceof Date
+              ? foto.quando
+              : (foto.quando != null ? new Date(foto.quando) : new Date())
+            const criada = typeof foto.criada === "number" && Number.isFinite(foto.criada)
+              ? foto.criada
+              : proximaCriada()
+            if (criada > ultimaCriada) {
+              ultimaCriada = criada
+            }
+
+            lojaFotos.put({
+              id: foto.id,
+              filtro: foto.filtro,
+              quando: dataQuando,
+              criada,
+              mini: foto.mini
+            })
+            lojaCheias.put({
+              id: foto.id,
+              blob: foto.blob
+            })
+            fotosEntraram += 1
+          }
+
+          let missoesEntraram = 0
+          for (const [idMissao, fotosMissao] of entradasMissoes) {
+            // as fotos daqui ficam; a cópia só completa as que faltam (mesmo tamanho em bytes = mesma foto)
+            const daqui = fotosDaqui.get(idMissao) || []
+            const tamanhos = new Set(daqui.map((foto) => foto.size))
+            const faltam = fotosMissao.filter((foto) => !tamanhos.has(foto.size)).slice(0, 3 - daqui.length)
+            // missão vazia aqui: volta exatamente como estava na cópia
+            const novas = daqui.length === 0 ? fotosMissao.slice() : [...daqui, ...faltam]
+            if (novas.length === daqui.length) {
+              continue
+            }
+            lojaMissoes.put({
+              id: idMissao,
+              fotos: novas
+            })
+            missoesEntraram += 1
+          }
+
+          defineResultado({
+            fotos: fotosEntraram,
+            missoes: missoesEntraram
+          })
+        } catch (_) {
+          try {
+            tx.abort()
+          } catch (_) {}
+        }
+      }
+
+      const reqChavesFotos = lojaFotos.getAllKeys()
+      reqChavesFotos.onsuccess = () => {
+        chavesFotos = reqChavesFotos.result || []
+        grava()
+      }
+
+      const reqChavesCheias = lojaCheias.getAllKeys()
+      reqChavesCheias.onsuccess = () => {
+        chavesCheias = reqChavesCheias.result || []
+        grava()
+      }
+
+      const reqMissoes = lojaMissoes.getAll()
+      reqMissoes.onsuccess = () => {
+        registrosMissoes = reqMissoes.result || []
+        grava()
+      }
+    })
+  }
+
   async function pedeEspaco() {
     try {
       if (navigator.storage && navigator.storage.persist) {
@@ -264,6 +463,8 @@ const Banco = (() => {
     apagaFoto,
     guardaMissao,
     listaMissoes,
+    exportaTudo,
+    importaTudo,
     pedeEspaco
   }
 })()

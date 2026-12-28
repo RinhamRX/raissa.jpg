@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Testando cópia...</title>
+</head>
+<body>
+  <pre id="saida"></pre>
+  <script src="../js/banco.js"></script>
+  <script src="../js/copia.js"></script>
+  <script>
+    const saida = document.getElementById("saida")
+    const fotosCriadas = []
+    const missoesCriadas = []
+    const MSG_INVALIDO = "Este arquivo não é uma cópia do Raíssa.jpg ou está com defeito. Nada mudou no seu álbum."
+    const MSG_VAZIO = "Ainda não tem foto pra guardar."
+    let houveFalha = false
+
+    function escreve(linha) {
+      saida.textContent += `${linha}\n`
+    }
+
+    function garante(condicao, motivo) {
+      if (!condicao) {
+        throw new Error(motivo)
+      }
+    }
+
+    function criaBlobBytes(valores, tipo) {
+      return new Blob([new Uint8Array(valores)], { type: tipo })
+    }
+
+    async function blobsIguais(a, b) {
+      if (!(a instanceof Blob) || !(b instanceof Blob)) {
+        return false
+      }
+      if (a.size !== b.size || a.type !== b.type) {
+        return false
+      }
+      const bytesA = new Uint8Array(await a.arrayBuffer())
+      const bytesB = new Uint8Array(await b.arrayBuffer())
+      if (bytesA.length !== bytesB.length) {
+        return false
+      }
+      for (let i = 0; i < bytesA.length; i++) {
+        if (bytesA[i] !== bytesB[i]) {
+          return false
+        }
+      }
+      return true
+    }
+
+    function montaArquivoManual(indice, blobs, opcoes) {
+      const cfg = opcoes || {}
+      const assinatura = cfg.assinatura !== undefined ? cfg.assinatura : "RAISSA01"
+      const textoJson = cfg.textoJson !== undefined ? cfg.textoJson : JSON.stringify(indice)
+      const jsonBytes = new TextEncoder().encode(textoJson)
+      const tamanhoDeclarado = cfg.tamanhoJson !== undefined ? cfg.tamanhoJson : jsonBytes.byteLength
+
+      const cabecalho = new Uint8Array(12)
+      for (let i = 0; i < 8 && i < assinatura.length; i++) {
+        cabecalho[i] = assinatura.charCodeAt(i)
+      }
+      const vista = new DataView(cabecalho.buffer)
+      vista.setUint32(8, tamanhoDeclarado, true)
+
+      return new Blob([cabecalho, jsonBytes, ...(blobs || [])], {
+        type: "application/octet-stream"
+      })
+    }
+
+    function abreConexaoDireta() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("raissa-jpg")
+        req.onsuccess = () => {
+          resolve(req.result)
+        }
+        req.onerror = () => {
+          reject(req.error || new Error("Não abriu conexão direta."))
+        }
+      })
+    }
+
+    function apagaMissoesDeTeste(ids) {
+      if (!ids.length) {
+        return Promise.resolve()
+      }
+      return abreConexaoDireta().then((db) => {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(["missoes"], "readwrite")
+          const loja = tx.objectStore("missoes")
+          for (const id of ids) {
+            loja.delete(id)
+          }
+          tx.oncomplete = () => {
+            db.close()
+            resolve()
+          }
+          tx.onabort = () => {
+            db.close()
+            reject(tx.error || new Error("Falhou ao limpar missões de teste."))
+          }
+          tx.onerror = () => {
+            db.close()
+            reject(tx.error || new Error("Erro ao limpar missões de teste."))
+          }
+        })
+      })
+    }
+
+    async function resumeBanco() {
+      const tudo = await Banco.exportaTudo()
+      const fotos = tudo.fotos.map((item) => ({
+        id: item.id,
+        filtro: item.filtro,
+        quando: item.quando instanceof Date ? item.quando.getTime() : Number(item.quando),
+        criada: item.criada,
+        tamMini: item.mini.size,
+        tamBlob: item.blob.size
+      }))
+      const missoes = Object.keys(tudo.missoes).sort().map((id) => ({
+        id,
+        tamanhos: tudo.missoes[id].map((blob) => blob.size)
+      }))
+      return JSON.stringify({ fotos, missoes })
+    }
+
+    async function confereRecusa(arquivo, motivo) {
+      const antes = await resumeBanco()
+      let erroCapturado = null
+      try {
+        await restauraCopia(arquivo)
+      } catch (err) {
+        erroCapturado = err
+      }
+      garante(erroCapturado !== null, `${motivo}: deveria ter recusado o arquivo`)
+      garante(
+        erroCapturado.message === MSG_INVALIDO,
+        `${motivo}: mensagem inesperada "${erroCapturado.message}"`
+      )
+      const depois = await resumeBanco()
+      garante(depois === antes, `${motivo}: banco foi alterado apesar da recusa`)
+    }
+
+    async function rodaTeste(nome, fn) {
+      try {
+        await fn()
+        escreve(`OK ${nome}`)
+      } catch (err) {
+        houveFalha = true
+        const motivo = err && err.message ? err.message : String(err)
+        escreve(`FALHOU ${nome}: ${motivo}`)
+      }
+    }
+
+    async function executa() {
+      const prefixo = `teste-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      let copiaVaiEVolta = null
+      let foto1Info = null
+      let foto2Info = null
+      let idMissao1 = `${prefixo}-missao-1`
+
+      try {
+        await rodaTeste("vai e volta preserva bytes, tipo, filtro e datas", async () => {
+          const mini1 = criaBlobBytes([1, 2, 3, 4, 5], "image/jpeg")
+          const cheia1 = criaBlobBytes([10, 20, 30, 40, 50, 60, 70], "image/jpeg")
+          const quando1 = new Date("2025-03-14T15:30:00.000Z")
+
+          const mini2 = criaBlobBytes([9, 8, 7, 6], "image/png")
+          const cheia2 = criaBlobBytes([100, 110, 120, 130, 140], "image/png")
+          const quando2 = new Date("2026-07-22T09:15:00.000Z")
+
+          const mFoto1 = criaBlobBytes([21, 22, 23, 24], "image/webp")
+          const mFoto2 = criaBlobBytes([31, 32, 33, 34, 35], "image/jpeg")
+
+          const id1 = await Banco.guardaFoto({
+            blob: cheia1,
+            mini: mini1,
+            filtro: "Maresia",
+            quando: quando1
+          })
+          fotosCriadas.push(id1)
+
+          const id2 = await Banco.guardaFoto({
+            blob: cheia2,
+            mini: mini2,
+            filtro: "Vívido",
+            quando: quando2
+          })
+          fotosCriadas.push(id2)
+
+          await Banco.guardaMissao(idMissao1, [mFoto1, mFoto2])
+          missoesCriadas.push(idMissao1)
+
+          const listaAntes = await Banco.listaFotos()
+          const item1Antes = listaAntes.find((item) => item.id === id1)
+          const item2Antes = listaAntes.find((item) => item.id === id2)
+          garante(Boolean(item1Antes) && Boolean(item2Antes), "fotos criadas não apareceram no banco")
+
+          foto1Info = { id: id1, criada: item1Antes.criada, quando: quando1, filtro: "Maresia", mini: mini1, cheia: cheia1 }
+          foto2Info = { id: id2, criada: item2Antes.criada, quando: quando2, filtro: "Vívido", mini: mini2, cheia: cheia2 }
+
+          copiaVaiEVolta = await montaCopia()
+          garante(copiaVaiEVolta instanceof Blob, "montaCopia deveria devolver Blob")
+          garante(copiaVaiEVolta.type === "application/octet-stream", `tipo inesperado: ${copiaVaiEVolta.type}`)
+
+          await Banco.apagaFoto(id1)
+          await Banco.apagaFoto(id2)
+          await apagaMissoesDeTeste([idMissao1])
+
+          const sumiu1 = await Banco.pegaCheia(id1)
+          const sumiu2 = await Banco.pegaCheia(id2)
+          garante(sumiu1 === null && sumiu2 === null, "fotos não foram apagadas antes da restauração")
+
+          const resultado = await restauraCopia(copiaVaiEVolta)
+          garante(resultado.fotos === 2, `esperava 2 fotos restauradas e vieram ${resultado.fotos}`)
+          garante(resultado.missoes === 1, `esperava 1 missão restaurada e vieram ${resultado.missoes}`)
+
+          const listaDepois = await Banco.listaFotos()
+          const r1 = listaDepois.find((item) => item.id === id1)
+          const r2 = listaDepois.find((item) => item.id === id2)
+          garante(Boolean(r1) && Boolean(r2), "fotos restauradas não voltaram para a lista")
+
+          garante(r1.filtro === foto1Info.filtro, "filtro da foto 1 divergiu")
+          garante(r1.quando instanceof Date && r1.quando.getTime() === quando1.getTime(), "quando da foto 1 divergiu")
+          garante(r1.criada === foto1Info.criada, "criada da foto 1 divergiu")
+          garante(await blobsIguais(r1.mini, mini1), "mini da foto 1 divergiu")
+          garante(await blobsIguais(await Banco.pegaCheia(id1), cheia1), "cheia da foto 1 divergiu")
+
+          garante(r2.filtro === foto2Info.filtro, "filtro da foto 2 divergiu")
+          garante(r2.quando instanceof Date && r2.quando.getTime() === quando2.getTime(), "quando da foto 2 divergiu")
+          garante(r2.criada === foto2Info.criada, "criada da foto 2 divergiu")
+          garante(await blobsIguais(r2.mini, mini2), "mini da foto 2 divergiu")
+          garante(await blobsIguais(await Banco.pegaCheia(id2), cheia2), "cheia da foto 2 divergiu")
+
+          const missoesDepois = await Banco.listaMissoes()
+          const mRestaurada = missoesDepois[idMissao1]
+          garante(Array.isArray(mRestaurada) && mRestaurada.length === 2, "missão restaurada sem as 2 fotos")
+          garante(await blobsIguais(mRestaurada[0], mFoto1), "primeira foto da missão divergiu")
+          garante(await blobsIguais(mRestaurada[1], mFoto2), "segunda foto da missão divergiu")
+        })
+
+        await rodaTeste("restaurar 2 vezes não duplica", async () => {
+          garante(copiaVaiEVolta instanceof Blob, "sem cópia do teste anterior")
+          const antes = await resumeBanco()
+          const resultado = await restauraCopia(copiaVaiEVolta)
+          garante(resultado.fotos === 0, `esperava 0 fotos novas e vieram ${resultado.fotos}`)
+          garante(resultado.missoes === 0, `esperava 0 missões novas e vieram ${resultado.missoes}`)
+          const depois = await resumeBanco()
+          garante(depois === antes, "segunda restauração alterou o banco")
+        })
+
+        await rodaTeste("foto existente não é sobrescrita", async () => {
+          const miniOriginal = criaBlobBytes([1, 1, 1], "image/jpeg")
+          const cheiaOriginal = criaBlobBytes([2, 2, 2, 2], "image/jpeg")
+          const idExistente = await Banco.guardaFoto({
+            blob: cheiaOriginal,
+            mini: miniOriginal,
+            filtro: "Original",
+            quando: new Date("2025-05-01T10:00:00.000Z")
+          })
+          fotosCriadas.push(idExistente)
+
+          const miniNova = criaBlobBytes([9, 9, 9, 9, 9], "image/png")
+          const cheiaNova = criaBlobBytes([8, 8, 8, 8, 8, 8], "image/png")
+          const copiaConflito = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [
+              {
+                id: idExistente,
+                filtro: "Sobrescrita",
+                quando: Date.parse("2026-01-01T00:00:00.000Z"),
+                criada: Date.now(),
+                mini: [0, miniNova.size, "image/png"],
+                cheia: [miniNova.size, cheiaNova.size, "image/png"]
+              }
+            ],
+            missoes: []
+          }, [miniNova, cheiaNova])
+
+          const resultado = await restauraCopia(copiaConflito)
+          garante(resultado.fotos === 0, `esperava 0 fotos e vieram ${resultado.fotos}`)
+
+          const lista = await Banco.listaFotos()
+          const salva = lista.find((item) => item.id === idExistente)
+          garante(Boolean(salva) && salva.filtro === "Original", "filtro existente foi sobrescrito")
+          garante(await blobsIguais(salva.mini, miniOriginal), "mini existente foi sobrescrita")
+          garante(await blobsIguais(await Banco.pegaCheia(idExistente), cheiaOriginal), "cheia existente foi sobrescrita")
+        })
+
+        await rodaTeste("missão começada fica com a foto daqui e ganha as da cópia, sem repetir", async () => {
+          const idMissaoLocal = `${prefixo}-missao-local`
+          const fotoLocal = criaBlobBytes([41, 42, 43], "image/jpeg")
+          await Banco.guardaMissao(idMissaoLocal, [fotoLocal])
+          missoesCriadas.push(idMissaoLocal)
+
+          const fotoCopia1 = criaBlobBytes([51, 52, 53, 54], "image/png")
+          const fotoCopia2 = criaBlobBytes([61, 62, 63, 64, 65], "image/png")
+          const copiaMissao = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [],
+            missoes: [
+              {
+                id: idMissaoLocal,
+                fotos: [
+                  [0, fotoCopia1.size, "image/png"],
+                  [fotoCopia1.size, fotoCopia2.size, "image/png"]
+                ]
+              }
+            ]
+          }, [fotoCopia1, fotoCopia2])
+
+          const resultado = await restauraCopia(copiaMissao)
+          garante(resultado.missoes === 1, `esperava 1 missão e vieram ${resultado.missoes}`)
+          const deNovo = await restauraCopia(copiaMissao)
+          garante(deNovo.missoes === 0, "repetir a cópia mexeu na missão")
+
+          const missoes = await Banco.listaMissoes()
+          const salva = missoes[idMissaoLocal]
+          garante(Array.isArray(salva) && salva.length === 3, "a cópia não completou a missão")
+          garante(await blobsIguais(salva[0], fotoLocal), "conteúdo da missão local mudou")
+        })
+
+        await rodaTeste("missão vazia local recebe fotos da cópia", async () => {
+          const idMissaoVazia = `${prefixo}-missao-vazia`
+          await Banco.guardaMissao(idMissaoVazia, [])
+          missoesCriadas.push(idMissaoVazia)
+
+          const fotoNova = criaBlobBytes([71, 72, 73, 74], "image/jpeg")
+          const copiaMissao = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [],
+            missoes: [
+              {
+                id: idMissaoVazia,
+                fotos: [[0, fotoNova.size, "image/jpeg"]]
+              }
+            ]
+          }, [fotoNova])
+
+          const resultado = await restauraCopia(copiaMissao)
+          garante(resultado.missoes === 1, `esperava 1 missão e vieram ${resultado.missoes}`)
+
+          const missoes = await Banco.listaMissoes()
+          const salva = missoes[idMissaoVazia]
+          garante(Array.isArray(salva) && salva.length === 1, "missão vazia não recebeu foto")
+          garante(await blobsIguais(salva[0], fotoNova), "foto da missão vazia divergiu")
+        })
+
+        await rodaTeste("montaCopia recusa quando álbum e missões estão vazios", async () => {
+          const original = Banco.exportaTudo
+          Banco.exportaTudo = async () => ({ fotos: [], missoes: {} })
+          let erro = null
+          try {
+            await montaCopia()
+          } catch (err) {
+            erro = err
+          } finally {
+            Banco.exportaTudo = original
+          }
+          garante(erro !== null, "montaCopia deveria falhar com banco vazio")
+          garante(erro.message === MSG_VAZIO, `mensagem inesperada: "${erro.message}"`)
+        })
+
+        await rodaTeste("arquivo vazio é recusado", async () => {
+          await confereRecusa(new Blob([]), "arquivo vazio")
+        })
+
+        await rodaTeste("assinatura errada é recusada", async () => {
+          const b = criaBlobBytes([1, 2, 3], "image/jpeg")
+          const id = `${prefixo}-assinatura`
+          fotosCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [{ id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, 3, "image/jpeg"], cheia: [0, 3, "image/jpeg"] }],
+            missoes: []
+          }, [b], { assinatura: "RAISSA99" })
+          await confereRecusa(arq, "assinatura errada")
+        })
+
+        await rodaTeste("JSON quebrado é recusado", async () => {
+          const arq = montaArquivoManual(null, [], { textoJson: "{\"versao\":1," })
+          await confereRecusa(arq, "JSON quebrado")
+        })
+
+        await rodaTeste("tamanho do JSON gigante é recusado", async () => {
+          const arq = montaArquivoManual({ versao: 1, criada: Date.now(), fotos: [], missoes: [] }, [], {
+            tamanhoJson: 25 * 1024 * 1024
+          })
+          await confereRecusa(arq, "JSON gigante")
+        })
+
+        await rodaTeste("trecho fora do arquivo é recusado", async () => {
+          const b = criaBlobBytes([1, 2, 3], "image/jpeg")
+          const id = `${prefixo}-fora`
+          fotosCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [{ id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, 3, "image/jpeg"], cheia: [0, 9999, "image/jpeg"] }],
+            missoes: []
+          }, [b])
+          await confereRecusa(arq, "trecho fora do arquivo")
+        })
+
+        await rodaTeste("tamanho negativo é recusado", async () => {
+          const b = criaBlobBytes([1, 2, 3], "image/jpeg")
+          const id = `${prefixo}-negativo`
+          fotosCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [{ id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, -1, "image/jpeg"], cheia: [0, 3, "image/jpeg"] }],
+            missoes: []
+          }, [b])
+          await confereRecusa(arq, "tamanho negativo")
+        })
+
+        await rodaTeste("tipo text/html é recusado", async () => {
+          const b = criaBlobBytes([60, 104, 116, 109, 108, 62], "text/html")
+          const id = `${prefixo}-html`
+          fotosCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [{ id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, 6, "text/html"], cheia: [0, 6, "image/jpeg"] }],
+            missoes: []
+          }, [b])
+          await confereRecusa(arq, "tipo text/html")
+        })
+
+        await rodaTeste("id com < é recusado", async () => {
+          const b = criaBlobBytes([1, 2, 3], "image/jpeg")
+          const id = `${prefixo}-<tag>`
+          fotosCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [{ id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, 3, "image/jpeg"], cheia: [0, 3, "image/jpeg"] }],
+            missoes: []
+          }, [b])
+          await confereRecusa(arq, "id com <")
+        })
+
+        await rodaTeste("4 fotos numa missão é recusado", async () => {
+          const b = criaBlobBytes([1, 2, 3, 4], "image/jpeg")
+          const id = `${prefixo}-missao-4`
+          missoesCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [],
+            missoes: [
+              {
+                id,
+                fotos: [
+                  [0, 1, "image/jpeg"],
+                  [1, 1, "image/jpeg"],
+                  [2, 1, "image/jpeg"],
+                  [3, 1, "image/jpeg"]
+                ]
+              }
+            ]
+          }, [b])
+          await confereRecusa(arq, "4 fotos numa missão")
+        })
+
+        await rodaTeste("arquivo cortado no fim é recusado", async () => {
+          const mini = criaBlobBytes([1, 2, 3, 4], "image/jpeg")
+          const cheia = criaBlobBytes([5, 6, 7, 8, 9, 10], "image/jpeg")
+          const id = `${prefixo}-cortado`
+          fotosCriadas.push(id)
+          const inteiro = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [{ id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, 4, "image/jpeg"], cheia: [4, 6, "image/jpeg"] }],
+            missoes: []
+          }, [mini, cheia])
+          const cortado = inteiro.slice(0, inteiro.size - 1)
+          await confereRecusa(cortado, "arquivo cortado no fim")
+        })
+
+        await rodaTeste("id repetido é recusado", async () => {
+          const b = criaBlobBytes([1, 2, 3], "image/jpeg")
+          const id = `${prefixo}-repetido`
+          fotosCriadas.push(id)
+          const arq = montaArquivoManual({
+            versao: 1,
+            criada: Date.now(),
+            fotos: [
+              { id, filtro: "A", quando: Date.now(), criada: Date.now(), mini: [0, 3, "image/jpeg"], cheia: [0, 3, "image/jpeg"] },
+              { id, filtro: "B", quando: Date.now(), criada: Date.now(), mini: [0, 3, "image/jpeg"], cheia: [0, 3, "image/jpeg"] }
+            ],
+            missoes: []
+          }, [b])
+          await confereRecusa(arq, "id repetido")
+        })
+
+        await rodaTeste("nome do arquivo usa data no fuso local", async () => {
+          const nome1 = nomeDaCopia(new Date(2026, 3, 5, 23, 59, 0))
+          garante(nome1 === "Raissa-copia-2026-04-05.raissa", `nome inesperado: ${nome1}`)
+
+          const nome2 = nomeDaCopia(new Date(2025, 11, 31, 0, 10, 0))
+          garante(nome2 === "Raissa-copia-2025-12-31.raissa", `nome inesperado: ${nome2}`)
+
+          const nomeAtual = nomeDaCopia()
+          garante(/^Raissa-copia-\d{4}-\d{2}-\d{2}\.raissa$/.test(nomeAtual), `formato inesperado: ${nomeAtual}`)
+        })
+      } finally {
+        for (const id of fotosCriadas) {
+          try {
+            await Banco.apagaFoto(id)
+          } catch (err) {
+            houveFalha = true
+            escreve(`FALHOU limpeza foto ${id}: ${err.message || err}`)
+          }
+        }
+        try {
+          await apagaMissoesDeTeste(missoesCriadas)
+        } catch (err) {
+          houveFalha = true
+          escreve(`FALHOU limpeza missões: ${err.message || err}`)
+        }
+      }
+
+      document.title = houveFalha ? "FALHOU" : "PASSOU"
+    }
+
+    executa().catch((err) => {
+      escreve(`FALHOU execução: ${err && err.message ? err.message : String(err)}`)
+      document.title = "FALHOU"
+    })
+  </script>
+</body>
+</html>

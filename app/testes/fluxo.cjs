@@ -1,73 +1,21 @@
 // Teste do app inteiro num Chrome sem janela, com perfil próprio (não toca no navegador de ninguém).
 // Uso: node app/testes/fluxo.cjs [pasta pros prints]
-// Só as páginas de teste: SO_PAGINAS=banco,data-foto node app/testes/fluxo.cjs
-const { spawn } = require("child_process");
+// Só as páginas de teste: SO_PAGINAS=banco,data-foto,copia node app/testes/fluxo.cjs
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const { abreNavegador, semTravar, espera, endereco, perfil, guardaPrints } = require("./navegador.cjs");
 
-const APP = path.resolve(__dirname, "..");
-const endereco = arq => "file:///" + path.join(APP, arq).replace(/\\/g, "/");
-const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(fs.existsSync);
-const perfil = fs.mkdtempSync(path.join(os.tmpdir(), "raissa-teste-"));
-const prints = process.argv[2];
-const espera = ms => new Promise(r => setTimeout(r, ms));
+guardaPrints(process.argv[2]);
 let falhas = 0;
 const confere = (nome, ok, extra = "") => {
   if (!ok) falhas++;
   console.log(`${ok ? "OK    " : "FALHOU"} ${nome}${ok ? "" : " " + JSON.stringify(extra)}`);
 };
 
-async function abreNavegador() {
-  const proc = spawn(CHROME, ["--headless=new", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", "--no-first-run",
-    "--hide-scrollbars", `--user-data-dir=${perfil}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
-  const arq = path.join(perfil, "DevToolsActivePort");
-  let porta;
-  for (let i = 0; i < 100 && !porta; i++) {
-    await espera(100);
-    try { porta = fs.readFileSync(arq, "utf8").split("\n")[0]; } catch {}
-  }
-  const abas = await (await fetch(`http://127.0.0.1:${porta}/json`)).json();
-  const ws = new WebSocket(abas.find(a => a.type === "page").webSocketDebuggerUrl);
-  await new Promise(r => (ws.onopen = r));
-  const pend = new Map(), erros = [];
-  let n = 0;
-  ws.onmessage = m => {
-    const d = JSON.parse(m.data);
-    if (d.id) { pend.get(d.id)(d); pend.delete(d.id); }
-    if (d.method === "Runtime.exceptionThrown") erros.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
-  };
-  const manda = (method, params = {}) => new Promise(r => { pend.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
-  await manda("Runtime.enable");
-  await manda("Page.enable");
-  await manda("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: perfil });
-  const roda = async js => {
-    const r = await manda("Runtime.evaluate", { expression: `(async()=>{${js}})()`, awaitPromise: true, returnByValue: true, userGesture: true });
-    if (r.result.exceptionDetails) throw Error(r.result.exceptionDetails.exception?.description);
-    return r.result.result.value;
-  };
-  const vai = async url => {
-    await manda("Page.navigate", { url: "about:blank" });
-    await manda("Page.navigate", { url });
-    await espera(1500);
-  };
-  const tamanho = (width, height, mobile = false) => manda("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
-  const foto = async nome => {
-    if (!prints) return;
-    fs.mkdirSync(prints, { recursive: true });
-    const r = await manda("Page.captureScreenshot", { format: "png" });
-    fs.writeFileSync(path.join(prints, nome + ".png"), Buffer.from(r.result.data, "base64"));
-  };
-  const fecha = async () => { const fim = new Promise(r => proc.once("exit", r)); await manda("Browser.close").catch(() => {}); await fim; };
-  return { roda, vai, tamanho, foto, fecha, erros };
-}
-// a Browser.close não responde depois de fechar: não esperar pela resposta
-const semTravar = p => Promise.race([p, espera(4000)]);
-
 (async () => {
   let c = await abreNavegador();
   const so = process.env.SO_PAGINAS?.split(",");
-  for (const t of so || ["banco", "data-foto"]) {
+  for (const t of so || ["banco", "data-foto", "copia"]) {
     await c.vai(endereco(`testes/${t}.html`));
     for (let i = 0; i < 20 && !(await c.roda("return /^(PASSOU|FALHOU)$/.test(document.title)")); i++) await espera(250);
     confere(`página de teste ${t}`, (await c.roda("return document.title")) === "PASSOU", await c.roda("return document.querySelector('#saida')?.textContent"));
@@ -156,6 +104,31 @@ const semTravar = p => Promise.race([p, espera(4000)]);
   }
 
   confere("trocar de filtro durante o salvar não troca o nome", await c.roda(`vai("revelar");filtro=acha("Maresia");pinta();const s=document.querySelector("#salvar").onclick();filtro=acha("Disco");await s;return (await Banco.listaFotos())[0].filtro=="Maresia"`));
+  // cópia de segurança pela tela: baixa, apaga tudo, traz de volta
+  await c.roda("vai('album');document.querySelector('#abreCopia').click();document.querySelector('#coBaixar').click()");
+  await espera(2500);
+  const copia = fs.readdirSync(perfil).find(f => /^Raissa-copia-.*\.raissa$/.test(f));
+  confere("baixou a cópia de tudo", !!copia, await c.roda("return document.querySelector('#coS').textContent"));
+  const antes = await c.roda("return (await Banco.listaFotos()).length");
+  await c.roda("for(const f of await Banco.listaFotos())await Banco.apagaFoto(f.id);for(const m of MISSOES)await Banco.guardaMissao(m.id,[]);await carregaMissoes();await album(0)");
+  await c.escolheArquivo("#arqCopia", path.join(perfil, copia || ""));
+  await espera(2500);
+  const volta = await c.roda("return [(await Banco.listaFotos()).length,adesivosGanhos().length,document.querySelectorAll('#pagina .foto').length,document.querySelector('#coS').textContent]");
+  confere("trouxe tudo de volta", antes > 0 && volta[0] === antes && volta[1] === 5 && volta[2] === Math.min(6, antes), volta);
+  fs.writeFileSync(path.join(perfil, "falsa.raissa"), "isto não é uma cópia");
+  await c.escolheArquivo("#arqCopia", path.join(perfil, "falsa.raissa"));
+  await espera(600);
+  confere("arquivo falso é recusado e nada muda", /não é uma cópia/.test(await c.roda("return document.querySelector('#coS').textContent")) && (await c.roda("return (await Banco.listaFotos()).length")) === antes);
+  await c.roda("document.querySelector('#coFechar').click()");
+
+  confere("formato raro numa missão não estraga a cópia", await c.roda(`const x=new Blob(["foto"],{type:"image/bmp"}),l=Banco.exportaTudo;Banco.exportaTudo=async()=>({fotos:[],missoes:{turista:[x]}});
+    try{return (await leCopia(await montaCopia())).missoes.turista[0].size==4}finally{Banco.exportaTudo=l}`));
+
+  // dicas: todas abrem, com imagem que carrega e os 3 textos
+  const dicas = await c.roda(`vai("dicas");const ruins=[];for(let i=0;i<DICAS.length;i++)for(const b of [1,0]){d=i;bom=b;dica();const im=document.querySelector("#des img");
+    if(im)await im.decode().catch(()=>ruins.push(DICAS[i][0]+b));if(/undefined|null/.test(document.querySelector("#dicas").innerHTML)||[...document.querySelectorAll("#texto p")].filter(p=>p.textContent).length!=3)ruins.push(DICAS[i][0]+b)}return ruins`);
+  confere("todas as dicas abrem completas", dicas.length === 0, dicas);
+
   // achados da Teca
   await c.roda(`window.gera=async(w,h,tipo,cor)=>{const k=document.createElement("canvas");k.width=w;k.height=h;if(cor){const x=k.getContext("2d");x.fillStyle=cor;x.fillRect(0,0,w,h)}
     return new File([await new Promise(r=>k.toBlob(r,tipo))],"x",{type:tipo})};
