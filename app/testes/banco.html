@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Testando banco...</title>
+</head>
+<body>
+  <pre id="saida"></pre>
+  <script src="../js/banco.js"></script>
+  <script>
+    const saida = document.getElementById("saida")
+    const fotosCriadas = []
+    const missoesCriadas = []
+    let houveFalha = false
+
+    function escreve(linha) {
+      saida.textContent += `${linha}\n`
+    }
+
+    function garante(condicao, motivo) {
+      if (!condicao) {
+        throw new Error(motivo)
+      }
+    }
+
+    function espera(ms) {
+      return new Promise((resolve) => {
+        setTimeout(resolve, ms)
+      })
+    }
+
+    function criaBlob(texto, tipo) {
+      return new Blob([texto], { type: tipo })
+    }
+
+    function abreConexaoDireta() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("raissa-jpg")
+        req.onsuccess = () => {
+          resolve(req.result)
+        }
+        req.onerror = () => {
+          reject(req.error || new Error("Não abriu segunda conexão."))
+        }
+      })
+    }
+
+    function leDireto(db, loja, chave) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction([loja], "readonly")
+        let resultado
+        const req = tx.objectStore(loja).get(chave)
+        req.onsuccess = () => {
+          resultado = req.result
+        }
+        tx.oncomplete = () => {
+          resolve(resultado)
+        }
+        tx.onabort = () => {
+          reject(tx.error || new Error("Transação abortada."))
+        }
+        tx.onerror = () => {
+          reject(tx.error || new Error("Erro na leitura direta."))
+        }
+      })
+    }
+
+    function apagaMissoesDeTeste(ids) {
+      if (!ids.length) {
+        return Promise.resolve()
+      }
+      return abreConexaoDireta().then((db) => {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(["missoes"], "readwrite")
+          const loja = tx.objectStore("missoes")
+          for (const id of ids) {
+            loja.delete(id)
+          }
+          tx.oncomplete = () => {
+            db.close()
+            resolve()
+          }
+          tx.onabort = () => {
+            db.close()
+            reject(tx.error || new Error("Falhou ao limpar missões de teste."))
+          }
+          tx.onerror = () => {
+            db.close()
+            reject(tx.error || new Error("Erro ao limpar missões de teste."))
+          }
+        })
+      })
+    }
+
+    async function rodaTeste(nome, fn) {
+      try {
+        await fn()
+        escreve(`OK ${nome}`)
+      } catch (err) {
+        houveFalha = true
+        const motivo = err && err.message ? err.message : String(err)
+        escreve(`FALHOU ${nome}: ${motivo}`)
+      }
+    }
+
+    async function executa() {
+      const prefixo = `teste-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+
+      try {
+        await rodaTeste("gravar e listar em ordem", async () => {
+          const id1 = await Banco.guardaFoto({
+            blob: criaBlob("foto-cheia-1", "image/jpeg"),
+            mini: criaBlob("mini-1", "image/jpeg"),
+            filtro: "Flash de festa",
+            quando: new Date("2025-01-10T12:00:00Z")
+          })
+          fotosCriadas.push(id1)
+
+          await espera(5)
+
+          const id2 = await Banco.guardaFoto({
+            blob: criaBlob("foto-cheia-2", "image/jpeg"),
+            mini: criaBlob("mini-2", "image/jpeg"),
+            filtro: "Maresia",
+            quando: new Date("2025-01-11T12:00:00Z")
+          })
+          fotosCriadas.push(id2)
+
+          const lista = await Banco.listaFotos()
+          const idx1 = lista.findIndex((item) => item.id === id1)
+          const idx2 = lista.findIndex((item) => item.id === id2)
+
+          garante(idx1 !== -1 && idx2 !== -1, "fotos gravadas não apareceram na lista")
+          garante(idx2 < idx1, "foto mais nova deveria vir antes da mais antiga")
+          garante(lista[idx2].filtro === "Maresia", "filtro não confere")
+          garante(lista[idx2].quando instanceof Date, "campo quando deveria ser Date")
+          garante(typeof lista[idx2].criada === "number", "campo criada deveria ser número")
+          garante(lista[idx2].mini instanceof Blob, "campo mini deveria ser Blob")
+          garante(!("blob" in lista[idx2]), "loja fotos não deve guardar o blob cheio")
+        })
+
+        await rodaTeste("ler a cheia com o mesmo tamanho e tipo", async () => {
+          const bytes = new Uint8Array([10, 20, 30, 40, 50, 60, 70, 80])
+          const original = new Blob([bytes], { type: "image/jpeg" })
+          const id = await Banco.guardaFoto({
+            blob: original,
+            mini: criaBlob("mini-cheia", "image/jpeg"),
+            filtro: "Vívido",
+            quando: new Date()
+          })
+          fotosCriadas.push(id)
+
+          const lida = await Banco.pegaCheia(id)
+          garante(lida instanceof Blob, "retorno de pegaCheia deveria ser Blob")
+          garante(lida.size === original.size, `tamanho diferente: ${lida.size} !== ${original.size}`)
+          garante(lida.type === original.type, `tipo diferente: ${lida.type} !== ${original.type}`)
+
+          const buf = new Uint8Array(await lida.arrayBuffer())
+          garante(buf.length === bytes.length, "comprimento de bytes diferente")
+          for (let i = 0; i < bytes.length; i++) {
+            garante(buf[i] === bytes[i], `byte divergente na posição ${i}`)
+          }
+        })
+
+        await rodaTeste("apagar tira das duas lojas", async () => {
+          const id = await Banco.guardaFoto({
+            blob: criaBlob("cheia-apagar", "image/jpeg"),
+            mini: criaBlob("mini-apagar", "image/jpeg"),
+            filtro: "Filme antigo",
+            quando: new Date()
+          })
+          fotosCriadas.push(id)
+
+          await Banco.apagaFoto(id)
+
+          const lista = await Banco.listaFotos()
+          const aindaNaLista = lista.some((item) => item.id === id)
+          const cheia = await Banco.pegaCheia(id)
+
+          garante(!aindaNaLista, "foto ainda está na loja fotos")
+          garante(cheia === null, "foto ainda está na loja cheias")
+        })
+
+        await rodaTeste("pegaCheia de id que não existe devolve null", async () => {
+          const resultado = await Banco.pegaCheia(`${prefixo}-inexistente`)
+          garante(resultado === null, `esperava null e veio ${resultado}`)
+        })
+
+        await rodaTeste("missão grava e lê", async () => {
+          const idMissao = `${prefixo}-missao-ok`
+          missoesCriadas.push(idMissao)
+
+          const f1 = criaBlob("missao-foto-1", "image/jpeg")
+          const f2 = criaBlob("missao-foto-2", "image/jpeg")
+
+          await Banco.guardaMissao(idMissao, [f1, f2])
+          const missoes = await Banco.listaMissoes()
+          const salvas = missoes[idMissao]
+
+          garante(Array.isArray(salvas), "missão gravada não retornou array")
+          garante(salvas.length === 2, `esperava 2 fotos e vieram ${salvas.length}`)
+          garante(salvas[0].size === f1.size, "tamanho da primeira foto não confere")
+          garante(salvas[1].size === f2.size, "tamanho da segunda foto não confere")
+        })
+
+        await rodaTeste("4 fotos na missão é recusado", async () => {
+          const idMissao = `${prefixo}-missao-4`
+          missoesCriadas.push(idMissao)
+
+          const quatro = [
+            criaBlob("1", "image/jpeg"),
+            criaBlob("2", "image/jpeg"),
+            criaBlob("3", "image/jpeg"),
+            criaBlob("4", "image/jpeg")
+          ]
+
+          let recusou = false
+          try {
+            await Banco.guardaMissao(idMissao, quatro)
+          } catch (_) {
+            recusou = true
+          }
+
+          garante(recusou, "guardaMissao aceitou 4 fotos sem lançar erro")
+          const missoes = await Banco.listaMissoes()
+          garante(!(idMissao in missoes), "missão recusada não deveria estar gravada")
+        })
+
+        await rodaTeste("dados continuam depois de fechar e abrir a conexão", async () => {
+          const blobOriginal = criaBlob("conteudo-persistente", "image/jpeg")
+          const id = await Banco.guardaFoto({
+            blob: blobOriginal,
+            mini: criaBlob("mini-persistente", "image/jpeg"),
+            filtro: "Fim de tarde",
+            quando: new Date("2025-02-01T18:00:00Z")
+          })
+          fotosCriadas.push(id)
+
+          const db2 = await abreConexaoDireta()
+          try {
+            const foto = await leDireto(db2, "fotos", id)
+            const cheia = await leDireto(db2, "cheias", id)
+
+            garante(Boolean(foto) && foto.id === id, "foto não encontrada na segunda conexão")
+            garante(Boolean(cheia) && cheia.blob instanceof Blob, "cheia não encontrada na segunda conexão")
+            garante(cheia.blob.size === blobOriginal.size, "tamanho da cheia diverge na segunda conexão")
+          } finally {
+            db2.close()
+          }
+        })
+
+        await rodaTeste("pedeEspaco não lança erro", async () => {
+          const resposta = await Banco.pedeEspaco()
+          garante(typeof resposta === "boolean", "pedeEspaco deveria devolver booleano")
+        })
+      } finally {
+        // Limpa somente os registros criados por esta execução de testes
+        for (const id of fotosCriadas) {
+          try {
+            await Banco.apagaFoto(id)
+          } catch (err) {
+            houveFalha = true
+            escreve(`FALHOU limpeza foto ${id}: ${err.message || err}`)
+          }
+        }
+        try {
+          await apagaMissoesDeTeste(missoesCriadas)
+        } catch (err) {
+          houveFalha = true
+          escreve(`FALHOU limpeza missões: ${err.message || err}`)
+        }
+      }
+
+      document.title = houveFalha ? "FALHOU" : "PASSOU"
+    }
+
+    executa().catch((err) => {
+      escreve(`FALHOU execução: ${err && err.message ? err.message : String(err)}`)
+      document.title = "FALHOU"
+    })
+  </script>
+</body>
+</html>
