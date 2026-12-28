@@ -4,3 +4,5 @@ __pycache__/
 arte-fonte/exec-*.png
 Raissa-mockup-v2.html
 publicado/
+# fotos do Windows (Microsoft): não podem ir a público
+/mockup/
